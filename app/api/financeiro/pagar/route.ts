@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { somarMeses } from '@/lib/financeiro/regras'
+import { gerarParcelas, somarMeses } from '@/lib/financeiro/regras'
+import { gerarContasRecorrentes } from '@/lib/financeiro/recorrencia'
 import { getSupabaseUser, bloquearSeLeitura } from '@/lib/supabase-route'
 
 export async function GET(req: NextRequest) {
@@ -10,7 +11,7 @@ export async function GET(req: NextRequest) {
   const fornecedor = searchParams.get('fornecedor')
   const categoria = searchParams.get('categoria')
   const page = Number(searchParams.get('page') || '1')
-  const pageSize = 20
+  const pageSize = Math.min(Math.max(Number(searchParams.get('pageSize') || '20'), 1), 1000)
   const from = (page - 1) * pageSize
   const to = from + pageSize - 1
   const { data: u } = await supabase.from('usuarios').select('empresa_id').eq('id', user.id).maybeSingle()
@@ -52,9 +53,22 @@ export async function POST(req: NextRequest) {
     comprovante_url: body.comprovante_url || null,
     parcelas,
   }
+  // Financiamento em andamento: o valor informado é o de cada parcela ("2 de 60").
+  if (body.parcela_inicial) {
+    let lista
+    try {
+      lista = gerarParcelas(String(body.data_vencimento), Number(body.parcela_inicial), parcelas)
+    } catch {
+      return NextResponse.json({ error: 'Confira a parcela atual e o total' }, { status: 400 })
+    }
+    const { data, error } = await supabase.from('contas_pagar').insert(lista.map((p) => ({ ...base, ...p, valor, recorrente: false, recorrencia_tipo: null }))).select('*')
+    if (error) return NextResponse.json({ error: 'Erro ao processar solicitação' }, { status: 400 })
+    return NextResponse.json({ data })
+  }
   if (parcelas <= 1) {
     const { data, error } = await supabase.from('contas_pagar').insert({ ...base, valor, parcela_atual: 1 }).select('*').single()
     if (error) return NextResponse.json({ error: 'Erro ao processar solicitação' }, { status: 400 })
+    if (base.recorrente) await gerarContasRecorrentes(supabase, empresaId).catch(() => 0)
     return NextResponse.json({ data })
   }
   const valorParcela = valor / parcelas

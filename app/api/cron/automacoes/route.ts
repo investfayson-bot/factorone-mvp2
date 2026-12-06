@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { emailDasAlert, emailSaldoBaixo } from '@/lib/email/notificacoes'
+import { gerarContasRecorrentes } from '@/lib/financeiro/recorrencia'
 
 export const runtime = 'nodejs'
 
@@ -90,8 +91,10 @@ export async function GET(req: NextRequest) {
   }
 
   const db = svc()
+  // Contas fixas do mês: independe de a empresa ter regras de automação.
+  const contasGeradas = await gerarContasRecorrentes(db).catch(() => -1)
   const { data: regras } = await db.from('automacoes_regras').select('*').eq('ativa', true)
-  if (!regras?.length) return NextResponse.json({ empresas: 0, notificacoes: 0 })
+  if (!regras?.length) return NextResponse.json({ empresas: 0, notificacoes: 0, contasGeradas })
 
   const porEmpresa = regras.reduce<Record<string, Regra[]>>((acc, r) => {
     acc[r.empresa_id] = acc[r.empresa_id] ?? []
@@ -134,5 +137,5 @@ export async function GET(req: NextRequest) {
     } catch { /* skip */ }
   }
 
-  return NextResponse.json({ empresas: Object.keys(porEmpresa).length, notificacoes: totalNotif })
+  return NextResponse.json({ empresas: Object.keys(porEmpresa).length, notificacoes: totalNotif, contasGeradas })
 }

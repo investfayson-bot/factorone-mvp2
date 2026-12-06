@@ -7,6 +7,7 @@ import { supabase } from '@/lib/supabase'
 
 const TABS: { href: string; label: string; countKey?: 'pagar' | 'receber' }[] = [
   { href: '/dashboard/financeiro/visao-geral', label: 'Visão Geral' },
+  { href: '/dashboard/financeiro/caixa', label: 'Caixa do dia' },
   { href: '/dashboard/financeiro/contas-a-pagar', label: 'Contas a Pagar', countKey: 'pagar' },
   { href: '/dashboard/financeiro/contas-a-receber', label: 'Contas a Receber', countKey: 'receber' },
   { href: '/dashboard/financeiro/fluxo-de-caixa', label: 'Fluxo de Caixa' },

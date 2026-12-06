@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
   const [contasRes, pagarRes, receberRes, histRes] = await Promise.all([
     db.from('contas_bancarias').select('saldo_disponivel, saldo').eq('empresa_id', eid),
     db.from('contas_pagar').select('data_vencimento, valor, valor_pago, descricao')
-      .eq('empresa_id', eid).gte('data_vencimento', today0).lte('data_vencimento', end90str)
+      .eq('empresa_id', eid).lte('data_vencimento', end90str)
       .not('status', 'in', STATUS_PAGAR_ENCERRADOS),
     db.from('contas_receber').select('data_vencimento, valor, valor_recebido, status')
       .eq('empresa_id', eid).gte('data_vencimento', today0).lte('data_vencimento', end90str)
@@ -46,7 +46,7 @@ export async function GET(req: NextRequest) {
   }
 
   for (const p of pagarRes.data ?? []) {
-    getDay(p.data_vencimento).saida += valorEmAberto(p.valor, p.valor_pago)
+    getDay(p.data_vencimento < today0 ? today0 : p.data_vencimento).saida += valorEmAberto(p.valor, p.valor_pago)
   }
   for (const r of receberRes.data ?? []) {
     const pending = Number(r.valor ?? 0) - Number(r.valor_recebido ?? 0)

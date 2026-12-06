@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSupabaseUser, bloquearSeLeitura } from '@/lib/supabase-route'
 import { createClient } from '@supabase/supabase-js'
+import { recalcularDREMes } from '@/lib/financeiro/recalcularDRE'
 
 export const runtime = 'nodejs'
 
@@ -27,6 +28,7 @@ export async function POST(req: NextRequest) {
     status: 'pago',
     data: b.data || new Date().toISOString().slice(0, 10),
   })
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: 'Não foi possível salvar o lançamento' }, { status: 500 })
+  await recalcularDREMes(empresaId, new Date(`${(b.data || new Date().toISOString()).slice(0, 10)}T12:00:00`)).catch(() => undefined)
   return NextResponse.json({ ok: true })
 }

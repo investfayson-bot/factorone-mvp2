@@ -1,7 +1,7 @@
 // Testes das regras financeiras: node --test scripts/test-regras.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { somarMeses, separarImpostos, ehReceitaOperacional, transacoesForaDasContas, valorEmAberto } from '../lib/financeiro/regras.ts'
+import { somarMeses, separarImpostos, ehReceitaOperacional, transacoesForaDasContas, valorEmAberto, gerarParcelas, proximaRecorrencia, tipoGasto, grupoGasto, saldoEmCaixa, preverCaixa, resumirGastos } from '../lib/financeiro/regras.ts'
 
 test('parcelas não pulam fevereiro e voltam ao dia original', () => {
   assert.deepEqual([0, 1, 2].map((i) => somarMeses('2027-01-30', i)), ['2027-01-30', '2027-02-28', '2027-03-30'])
@@ -44,4 +44,61 @@ test('conta parcialmente paga projeta só o restante', () => {
   assert.equal(valorEmAberto(1000, 400), 600)
   assert.equal(valorEmAberto(1000, null), 1000)
   assert.equal(valorEmAberto(100, 130), 0)
+})
+
+test('parcela 2 de 60 gera as que faltam', () => {
+  const p = gerarParcelas('2026-12-10', 2, 60)
+  assert.equal(p.length, 59)
+  assert.deepEqual(p[1], { parcela_atual: 3, data_vencimento: '2027-01-10' })
+  assert.throws(() => gerarParcelas('2026-12-10', 61, 60))
+})
+
+test('conta fixa repete sem escorregar o dia e sem recriar o passado', () => {
+  assert.equal(proximaRecorrencia('2027-01-30', 'mensal', '2027-02-28', '2027-02-01'), '2027-03-30')
+  assert.equal(proximaRecorrencia('2026-03-05', 'mensal', '2026-03-05', '2026-12-01'), '2026-12-05')
+  assert.equal(proximaRecorrencia('2026-12-01', 'semanal', '2026-12-01', '2026-12-01'), '2026-12-08')
+})
+
+test('tipo e grupo do gasto', () => {
+  assert.equal(tipoGasto({ parcelas: 60, recorrente: true }), 'parcelado')
+  assert.equal(tipoGasto({ parcelas: 1, recorrente: true }), 'fixo')
+  assert.equal(grupoGasto('Diesel'), 'Caminhão')
+  assert.equal(grupoGasto('Alimentação motorista'), 'Motorista')
+  assert.equal(grupoGasto('FGTS'), 'Impostos e encargos')
+  assert.equal(grupoGasto('Imposto municipal'), 'Impostos e encargos')
+  assert.equal(grupoGasto('Seguro'), 'Outros')
+})
+
+test('caixa vai subtraindo a partir do saldo inicial', () => {
+  const r = saldoEmCaixa([
+    { tipo: 'saida', valor: 999, data: '2026-11-01' },
+    { tipo: 'entrada', valor: 30000, categoria: 'Saldo inicial', data: '2026-12-01' },
+    { tipo: 'saida', valor: 5000, categoria: 'Seguro', data: '2026-12-10' },
+    { tipo: 'entrada', valor: 1000, categoria: 'Frete', data: '2026-12-11' },
+    { tipo: 'saida', valor: 7, data: '2027-01-01' },
+  ], '2026-12-15')
+  assert.equal(r.saldo, 26000)
+})
+
+test('faltando dinheiro, mostra quanto e quando', () => {
+  const r = preverCaixa(10000, [
+    { data_vencimento: '2026-12-20', valor: 9000, status: 'pendente' },
+    { data_vencimento: '2026-11-30', valor: 6000, valor_pago: 0, status: 'vencida' },
+    { data_vencimento: '2026-12-05', valor: 500, status: 'paga' },
+    { data_vencimento: '2027-01-05', valor: 500, status: 'pendente' },
+  ], '2026-12-31')
+  assert.equal(r.aPagar, 15000)
+  assert.equal(r.saldoPrevisto, -5000)
+  assert.equal(r.faltaEm, '2026-12-20')
+})
+
+test('relatório separa fixo, parcelado e variável', () => {
+  const r = resumirGastos([
+    { data_vencimento: '2026-12-01', valor: 100, recorrente: true, categoria: 'Contabilidade' },
+    { data_vencimento: '2026-12-01', valor: 200, parcelas: 60, categoria: 'Prestação' },
+    { data_vencimento: '2026-12-01', valor: 50, categoria: 'Ajuda de custo' },
+    { data_vencimento: '2026-12-01', valor: 70, categoria: 'Diesel', status: 'cancelada' },
+  ])
+  assert.deepEqual(r.porTipo, { fixo: 100, parcelado: 200, variavel: 50 })
+  assert.equal(r.porGrupo.Motorista['Ajuda de custo'], 50)
 })

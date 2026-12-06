@@ -5,11 +5,13 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { formatBRL } from '@/lib/currency-brl'
 import { supabase } from '@/lib/supabase'
 import NovaContaPagarModal from '@/components/financeiro/NovaContaPagarModal'
+import PagarContaModal from '@/components/financeiro/PagarContaModal'
 
 type ContaPagar = {
   id: string; fornecedor_nome: string; descricao: string; categoria: string
   data_vencimento: string; valor: number; valor_pago: number; status: string
   observacoes?: string | null; comprovante_url?: string | null
+  recorrente?: boolean; parcelas?: number; parcela_atual?: number
 }
 
 async function authHeaders(): Promise<Record<string, string>> {
@@ -50,14 +52,14 @@ function ContasAPagarInner() {
   const [loading, setLoading] = useState(true)
   const [filtroStatus, setFiltroStatus] = useState<typeof STATUS_FILTROS[number]['key']>('todas')
   const [expandido, setExpandido] = useState<string | null>(null)
-  const [actionLoading, setActionLoading] = useState<string | null>(null)
+  const [pagando, setPagando] = useState<ContaPagar | null>(null)
   const [modalAberto, setModalAberto] = useState(false)
 
   const carregar = useCallback(async () => {
     setLoading(true)
     try {
       const h = await authHeaders()
-      const r = await fetch('/api/financeiro/pagar?status=todas', { headers: h }).then(x => x.json()).catch(() => ({ data: [] }))
+      const r = await fetch('/api/financeiro/pagar?status=todas&pageSize=1000', { headers: h }).then(x => x.json()).catch(() => ({ data: [] }))
       setContas((r.data || []) as ContaPagar[])
     } finally {
       setLoading(false)
@@ -94,22 +96,9 @@ function ContasAPagarInner() {
     return { totalAberto, totalVencendo7, totalVencido }
   }, [contas])
 
-  async function pagar(id: string, valor: number) {
-    setActionLoading(id)
-    try {
-      const h = await authHeaders()
-      await fetch(`/api/financeiro/pagar/${id}/pagar`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...h },
-        body: JSON.stringify({ data_pagamento: new Date().toISOString().slice(0, 10), valor_pago: valor, tipo_pagamento: 'pix' }),
-      })
-      await carregar()
-    } finally { setActionLoading(null) }
-  }
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingBottom: 24 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
         <div className="kpi-v2"><div className="l">Total em aberto (mês)</div><div className="v">{formatBRL(kpis.totalAberto)}</div></div>
         <div className="kpi-v2 warn"><div className="l">Vencendo em 7 dias</div><div className="v">{formatBRL(kpis.totalVencendo7)}</div></div>
         <div className="kpi-v2 neg"><div className="l">Vencido</div><div className="v" style={{ color: kpis.totalVencido > 0 ? 'var(--neg)' : undefined }}>{formatBRL(kpis.totalVencido)}</div></div>
@@ -125,7 +114,7 @@ function ContasAPagarInner() {
         <span style={{ fontSize: 12, color: 'var(--mut)', fontWeight: 600 }}>{filtradas.length} título{filtradas.length !== 1 ? 's' : ''}</span>
       </div>
 
-      <div className="card-v2" style={{ padding: 0, overflow: 'hidden' }}>
+      <div className="card-v2" style={{ padding: 0, overflowX: 'auto' }}>
         <table className="table-v2">
           <thead>
             <tr>
@@ -148,7 +137,10 @@ function ContasAPagarInner() {
               return (
                 <Fragment key={c.id}>
                   <tr style={{ cursor: 'pointer' }} onClick={() => setExpandido(aberto ? null : c.id)}>
-                    <td style={{ padding: '9px 16px', fontWeight: 700, color: 'var(--ink)' }}>{c.fornecedor_nome || c.descricao}</td>
+                    <td style={{ padding: '9px 16px', fontWeight: 700, color: 'var(--ink)' }}>{c.fornecedor_nome || c.descricao}
+                      {Number(c.parcelas || 1) > 1 && <span className="chip-v2 y" style={{ marginLeft: 6 }}>{c.parcela_atual}/{c.parcelas}</span>}
+                      {c.recorrente && <span className="chip-v2 g" style={{ marginLeft: 6 }}>Fixa</span>}
+                    </td>
                     <td>{c.categoria || '—'}</td>
                     <td>{fmtDate(c.data_vencimento)}</td>
                     <td className="num" style={{ textAlign: 'right' }}>{formatBRL(Number(c.valor || 0))}</td>
@@ -156,12 +148,11 @@ function ContasAPagarInner() {
                     <td style={{ textAlign: 'right', padding: '9px 16px' }}>
                       {c.status !== 'paga' && (
                         <button
-                          onClick={(e) => { e.stopPropagation(); void pagar(c.id, Number(c.valor || 0) - Number(c.valor_pago || 0)) }}
-                          disabled={actionLoading === c.id}
+                          onClick={(e) => { e.stopPropagation(); setPagando(c) }}
                           className="btn-v2 primary"
                           style={{ padding: '4px 10px', fontSize: 11.5 }}
                         >
-                          {actionLoading === c.id ? '...' : 'Pagar'}
+                          Pagar
                         </button>
                       )}
                     </td>
@@ -200,6 +191,13 @@ function ContasAPagarInner() {
         </table>
       </div>
 
+      {pagando && (
+        <PagarContaModal
+          conta={{ id: pagando.id, nome: pagando.fornecedor_nome || pagando.descricao, restante: Number(pagando.valor || 0) - Number(pagando.valor_pago || 0) }}
+          onClose={() => setPagando(null)}
+          onPaid={() => void carregar()}
+        />
+      )}
       <NovaContaPagarModal open={modalAberto} onClose={() => setModalAberto(false)} onSaved={carregar} />
     </div>
   )
