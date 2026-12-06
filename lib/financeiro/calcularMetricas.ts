@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { ehImposto, ehReceitaOperacional, separarImpostos } from './regras'
 
 export type MetricasFinanceiras = {
   empresa_id: string
@@ -66,10 +67,10 @@ export async function calcularMetricasMes(
   const notas = notasRes.data ?? []
   const lancs = lancRes.data ?? []
 
-  const receitaTransacoes = txs.filter((t) => t.tipo === 'entrada').reduce((s, t) => s + Number(t.valor || 0), 0)
+  const receitaTransacoes = txs.filter(ehReceitaOperacional).reduce((s, t) => s + Number(t.valor || 0), 0)
   const receitaNotas = notas.reduce((s, n) => s + Number(n.valor_total || 0), 0)
   const receita_bruta = receitaTransacoes + receitaNotas
-  const deducoes = txs.filter((t) => String(t.categoria || '').toLowerCase().includes('impost')).reduce((s, t) => s + Number(t.valor || 0), 0)
+  const { deducoes, impostosSobreLucro } = separarImpostos(txs)
   const receita_liquida = receita_bruta - deducoes
   const cmv = txs.filter((t) => ['custo', 'cmv', 'csp'].includes(String(t.categoria || '').toLowerCase())).reduce((s, t) => s + Number(t.valor || 0), 0)
   const lucro_bruto = receita_liquida - cmv
@@ -79,7 +80,7 @@ export async function calcularMetricasMes(
   const saidasOperacionais = txs
     .filter((t) => t.tipo === 'saida'
       && !['custo', 'cmv', 'csp'].includes(cat(t))
-      && !cat(t).includes('impost')
+      && !ehImposto(t.categoria)
       && !cat(t).includes('financeira')
       && !cat(t).includes('depreci'))
     .reduce((s, t) => s + Number(t.valor || 0), 0)
@@ -91,7 +92,7 @@ export async function calcularMetricasMes(
   const despesasFin = txs.filter((t) => String(t.categoria || '').toLowerCase().includes('financeira') && t.tipo === 'saida').reduce((s, t) => s + Number(t.valor || 0), 0)
   const resultado_financeiro = receitasFin - despesasFin
   const lair = ebit + resultado_financeiro
-  const impostos = txs.filter((t) => String(t.categoria || '').toLowerCase().includes('imposto')).reduce((s, t) => s + Number(t.valor || 0), 0)
+  const impostos = impostosSobreLucro
   const lucro_liquido = lair - impostos
 
   const capital_investido = lancs

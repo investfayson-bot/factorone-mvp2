@@ -18,6 +18,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const { data: tx } = await supabase.from('transacoes').insert({
     empresa_id: conta.empresa_id,
     descricao: `Pagamento: ${conta.descricao}`,
+    conta_pagar_id: conta.id,
     categoria: conta.categoria,
     tipo: 'saida',
     valor: valorPago,

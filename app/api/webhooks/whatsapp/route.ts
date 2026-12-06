@@ -1,3 +1,4 @@
+import { STATUS_PAGAR_ENCERRADOS } from '@/lib/financeiro/regras'
 import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { createClient } from '@supabase/supabase-js'
@@ -96,7 +97,7 @@ export async function POST(req: NextRequest) {
     const [txRes, contasRes, pagarRes, tx12Res] = await Promise.all([
       supabase.from('transacoes').select('tipo,valor,categoria,data').eq('empresa_id', empresaId).order('data', { ascending: false }).limit(30),
       supabase.from('contas_bancarias').select('banco,saldo_disponivel,saldo').eq('empresa_id', empresaId).limit(3),
-      supabase.from('contas_pagar').select('descricao,valor,data_vencimento').eq('empresa_id', empresaId).neq('status', 'pago').lte('data_vencimento', em7Str).limit(10),
+      supabase.from('contas_pagar').select('descricao,valor,data_vencimento').eq('empresa_id', empresaId).not('status', 'in', STATUS_PAGAR_ENCERRADOS).lte('data_vencimento', em7Str).limit(10),
       supabase.from('transacoes').select('valor').eq('empresa_id', empresaId).eq('tipo', 'entrada').gte('data', doze.toISOString().slice(0, 10)),
     ])
 

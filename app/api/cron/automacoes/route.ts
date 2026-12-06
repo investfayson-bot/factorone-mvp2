@@ -113,13 +113,14 @@ export async function GET(req: NextRequest) {
 
     // DAS vencendo em <= 5 dias
     try {
-      const { data: met } = await db.from('metricas_financeiras').select('impostos,competencia').eq('empresa_id', emp.id).order('competencia', { ascending: false }).limit(1).maybeSingle()
-      if (met && Number(met.impostos) > 0) {
+      const { data: met } = await db.from('metricas_financeiras').select('impostos,deducoes,competencia').eq('empresa_id', emp.id).order('competencia', { ascending: false }).limit(1).maybeSingle()
+      const totalImpostos = Number(met?.impostos || 0) + Number(met?.deducoes || 0)
+      if (met && totalImpostos > 0) {
         const compDate = new Date(String(met.competencia))
         const venc = new Date(compDate.getFullYear(), compDate.getMonth() + 1, 20)
         const diff = Math.ceil((venc.getTime() - Date.now()) / 86400000)
         if (diff >= 0 && diff <= 5) {
-          await emailDasAlert(email, emp.nome, Number(met.impostos), venc.toLocaleDateString('pt-BR'))
+          await emailDasAlert(email, emp.nome, totalImpostos, venc.toLocaleDateString('pt-BR'))
         }
       }
     } catch { /* skip */ }

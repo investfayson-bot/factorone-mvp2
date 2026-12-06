@@ -1,3 +1,4 @@
+import { STATUS_PAGAR_ENCERRADOS, STATUS_RECEBER_ENCERRADOS } from '@/lib/financeiro/regras'
 import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { getSupabaseUser } from '@/lib/supabase-route'
@@ -65,7 +66,7 @@ export async function POST(req: NextRequest) {
         .from('contas_pagar')
         .select('descricao,valor,data_vencimento,status')
         .eq('empresa_id', empresaId)
-        .neq('status', 'pago')
+        .not('status', 'in', STATUS_PAGAR_ENCERRADOS)
         .lte('data_vencimento', em30Str)
         .order('data_vencimento', { ascending: true })
         .limit(15),
@@ -73,7 +74,7 @@ export async function POST(req: NextRequest) {
         .from('contas_receber')
         .select('descricao,valor,data_vencimento,status')
         .eq('empresa_id', empresaId)
-        .neq('status', 'recebido')
+        .not('status', 'in', STATUS_RECEBER_ENCERRADOS)
         .lte('data_vencimento', em30Str)
         .order('data_vencimento', { ascending: true })
         .limit(15),
@@ -81,7 +82,7 @@ export async function POST(req: NextRequest) {
         .from('contas_pagar')
         .select('valor,data_vencimento')
         .eq('empresa_id', empresaId)
-        .neq('status', 'pago')
+        .not('status', 'in', STATUS_PAGAR_ENCERRADOS)
         .lt('data_vencimento', hojeStr),
       supabase
         .from('transacoes')

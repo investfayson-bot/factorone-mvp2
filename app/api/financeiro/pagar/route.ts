@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { somarMeses } from '@/lib/financeiro/regras'
 import { getSupabaseUser, bloquearSeLeitura } from '@/lib/supabase-route'
 
 export async function GET(req: NextRequest) {
@@ -58,9 +59,7 @@ export async function POST(req: NextRequest) {
   }
   const valorParcela = valor / parcelas
   const inserts = Array.from({ length: parcelas }).map((_, i) => {
-    const dt = new Date(body.data_vencimento)
-    dt.setMonth(dt.getMonth() + i)
-    return { ...base, valor: valorParcela, parcela_atual: i + 1, data_vencimento: dt.toISOString().slice(0, 10) }
+    return { ...base, valor: valorParcela, parcela_atual: i + 1, data_vencimento: somarMeses(body.data_vencimento, i) }
   })
   const { data, error } = await supabase.from('contas_pagar').insert(inserts).select('*')
   if (error) return NextResponse.json({ error: 'Erro ao processar solicitação' }, { status: 400 })

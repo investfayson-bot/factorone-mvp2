@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
   const crescScore = recAnt === 0 ? 100 : clamp(Math.round(100 + (crescimento / 0.1) * 100), 0, 200)
 
   // 4. Pontualidade pagamentos (0-200)
-  const pgPago = pagar.filter(p => p.status === 'pago').length
+  const pgPago = pagar.filter(p => p.status === 'paga' || p.status === 'pago').length
   const pgVencida = pagar.filter(p => p.status === 'vencida').length
   const pgTotal = pagar.length
   const pontualidade = pgTotal > 0 ? pgPago / pgTotal : 1

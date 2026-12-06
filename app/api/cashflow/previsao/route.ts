@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { getSupabaseUser } from '@/lib/supabase-route'
+import { STATUS_PAGAR_ENCERRADOS, STATUS_RECEBER_ENCERRADOS, transacoesForaDasContas, valorEmAberto } from '@/lib/financeiro/regras'
 
 export async function GET(req: NextRequest) {
   const { user } = await getSupabaseUser(req)
@@ -23,13 +24,13 @@ export async function GET(req: NextRequest) {
 
   const [contasRes, pagarRes, receberRes, histRes] = await Promise.all([
     db.from('contas_bancarias').select('saldo_disponivel, saldo').eq('empresa_id', eid),
-    db.from('contas_pagar').select('data_vencimento, valor, descricao')
+    db.from('contas_pagar').select('data_vencimento, valor, valor_pago, descricao')
       .eq('empresa_id', eid).gte('data_vencimento', today0).lte('data_vencimento', end90str)
-      .not('status', 'eq', 'pago'),
+      .not('status', 'in', STATUS_PAGAR_ENCERRADOS),
     db.from('contas_receber').select('data_vencimento, valor, valor_recebido, status')
       .eq('empresa_id', eid).gte('data_vencimento', today0).lte('data_vencimento', end90str)
-      .not('status', 'eq', 'recebido'),
-    db.from('transacoes').select('tipo, valor').eq('empresa_id', eid)
+      .not('status', 'in', STATUS_RECEBER_ENCERRADOS),
+    db.from('transacoes').select('id, tipo, valor, descricao, conta_pagar_id, conta_receber_id').eq('empresa_id', eid)
       .gte('data', start90str).lte('data', today0),
   ])
 
@@ -45,14 +46,22 @@ export async function GET(req: NextRequest) {
   }
 
   for (const p of pagarRes.data ?? []) {
-    getDay(p.data_vencimento).saida += Number(p.valor ?? 0)
+    getDay(p.data_vencimento).saida += valorEmAberto(p.valor, p.valor_pago)
   }
   for (const r of receberRes.data ?? []) {
     const pending = Number(r.valor ?? 0) - Number(r.valor_recebido ?? 0)
     if (pending > 0) getDay(r.data_vencimento).entrada += pending
   }
 
-  const hist = histRes.data ?? []
+  // Baixas de contas ficam fora da média: o que é agendado já está em dayMap.
+  const [baixasPagar, baixasReceber] = await Promise.all([
+    db.from('contas_pagar').select('transaction_id').eq('empresa_id', eid).not('transaction_id', 'is', null),
+    db.from('contas_receber').select('transaction_id').eq('empresa_id', eid).not('transaction_id', 'is', null),
+  ])
+  const idsDeBaixa = new Set(
+    [...(baixasPagar.data ?? []), ...(baixasReceber.data ?? [])].map((c) => String(c.transaction_id))
+  )
+  const hist = transacoesForaDasContas(histRes.data ?? [], idsDeBaixa)
   const histDays = 90
   const avgBurnDaily = hist.filter(t => t.tipo === 'saida').reduce((s, t) => s + Number(t.valor ?? 0), 0) / histDays
   const avgReceiveDaily = hist.filter(t => t.tipo === 'entrada').reduce((s, t) => s + Number(t.valor ?? 0), 0) / histDays
