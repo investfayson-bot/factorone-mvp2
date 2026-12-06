@@ -1,7 +1,7 @@
 // Testes das regras financeiras: node --test scripts/test-regras.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { somarMeses, separarImpostos, ehReceitaOperacional, transacoesForaDasContas, valorEmAberto, gerarParcelas, proximaRecorrencia, tipoGasto, grupoGasto, saldoEmCaixa, preverCaixa, resumirGastos, resumirViagens } from '../lib/financeiro/regras.ts'
+import { somarMeses, separarImpostos, ehReceitaOperacional, transacoesForaDasContas, valorEmAberto, gerarParcelas, proximaRecorrencia, tipoGasto, grupoGasto, saldoEmCaixa, preverCaixa, resumirGastos, resumirViagens, gastosPorVeiculo } from '../lib/financeiro/regras.ts'
 
 test('parcelas não pulam fevereiro e voltam ao dia original', () => {
   assert.deepEqual([0, 1, 2].map((i) => somarMeses('2027-01-30', i)), ['2027-01-30', '2027-02-28', '2027-03-30'])
@@ -116,4 +116,18 @@ test('viagens: vazias, carregadas e frete por trecho', () => {
   assert.equal(r.totalCte, 5500.5)
   assert.deepEqual(r.porTrecho, [{ trecho: 'Contagem → Rio Branco', viagens: 2, frete: 5500.5 }])
   assert.equal(resumirViagens([]).percentualVazias, 0)
+})
+
+test('gasto por caminhão: soma por veículo e categoria, ignora sem veículo e canceladas', () => {
+  const r = gastosPorVeiculo([
+    { veiculo_id: 'a', valor: 1000, categoria: 'Diesel' },
+    { veiculo_id: 'a', valor: 250.5, categoria: 'Diesel' },
+    { veiculo_id: 'a', valor: 800, categoria: 'Manutenção' },
+    { veiculo_id: 'b', valor: 300, categoria: 'Seguro' },
+    { veiculo_id: 'b', valor: 999, categoria: 'Diesel', status: 'cancelada' },
+    { valor: 5000, categoria: 'Aluguel' },
+  ], [{ id: 'a', nome: 'Scania', placa: 'ABC1D23' }, { id: 'b', nome: 'Volvo' }])
+  assert.equal(r.length, 2)
+  assert.deepEqual(r[0], { veiculo_id: 'a', nome: 'Scania', placa: 'ABC1D23', total: 2050.5, porCategoria: { Diesel: 1250.5, 'Manutenção': 800 } })
+  assert.equal(r[1].total, 300)
 })

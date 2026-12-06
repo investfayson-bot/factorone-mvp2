@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSupabaseUser } from '@/lib/supabase-route'
-import { preverCaixa, resumirGastos, saldoEmCaixa, somarMeses } from '@/lib/financeiro/regras'
+import { gastosPorVeiculo, preverCaixa, resumirGastos, saldoEmCaixa, somarMeses } from '@/lib/financeiro/regras'
 
 export async function GET(req: NextRequest) {
   const { user, supabase } = await getSupabaseUser(req)
@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
     if ((data?.length ?? 0) < 1000) break
   }
 
-  const campos = 'id,descricao,fornecedor_nome,categoria,valor,valor_pago,status,data_vencimento,recorrente,parcelas,parcela_atual'
+  const campos = 'id,veiculo_id,descricao,fornecedor_nome,categoria,valor,valor_pago,status,data_vencimento,recorrente,parcelas,parcela_atual'
   const [abertas, doMes] = await Promise.all([
     supabase.from('contas_pagar').select(campos).eq('empresa_id', empresaId)
       .in('status', ['pendente', 'vencida', 'parcialmente_paga']).lte('data_vencimento', somarMeses(hoje, 2)).order('data_vencimento').limit(1000),
@@ -34,6 +34,7 @@ export async function GET(req: NextRequest) {
       .gte('data_vencimento', inicio).lte('data_vencimento', fim).order('data_vencimento').limit(1000),
   ])
   if (abertas.error || doMes.error) return NextResponse.json({ error: 'Erro ao ler as contas' }, { status: 500 })
+  const { data: veiculos } = await supabase.from('ativos').select('id,nome,placa').eq('empresa_id', empresaId).in('tipo_ativo', ['veiculo_leve', 'veiculo_pesado'])
 
   const caixa = saldoEmCaixa(txs, hoje)
   const fimDoMesAtual = new Date(Date.UTC(Number(hoje.slice(0, 4)), Number(hoje.slice(5, 7)), 0)).toISOString().slice(0, 10)
@@ -48,5 +49,6 @@ export async function GET(req: NextRequest) {
     semana,
     contasDoMes: doMes.data ?? [],
     gastos: resumirGastos(doMes.data ?? []),
+    porVeiculo: gastosPorVeiculo(doMes.data ?? [], veiculos ?? []),
   })
 }

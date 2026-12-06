@@ -14,6 +14,7 @@ type Dados = {
   hoje: string; mes: string; saldo: number; saldoInicial: { valor: number; data: string } | null
   previsao: Previsao; semana: Previsao; contasDoMes: Conta[]
   gastos: { porTipo: Record<string, number>; porGrupo: Record<string, Record<string, number>> }
+  porVeiculo: { veiculo_id: string; nome: string; placa: string | null; total: number; porCategoria: Record<string, number> }[]
 }
 
 const ORIGENS = [
@@ -176,6 +177,17 @@ export default function CaixaPage() {
             {Object.entries(gastos.porGrupo[g]).map(([cat, v]) => <div key={cat} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--mut)', padding: '3px 0' }}><span>{cat}</span><span>{formatBRL(v)}</span></div>)}
           </div>
         ))}
+        {dados.porVeiculo?.length > 0 && (
+          <div style={{ marginTop: 12 }}>
+            <div style={{ fontWeight: 700 }}>Gasto por caminhão</div>
+            {dados.porVeiculo.map((v) => (
+              <div key={v.veiculo_id} style={{ padding: '6px 0', borderBottom: '1px solid var(--line)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600 }}><span>{v.nome}{v.placa ? ` · ${v.placa}` : ''}</span><span>{formatBRL(v.total)}</span></div>
+                {Object.entries(v.porCategoria).map(([cat, val]) => <div key={cat} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--mut)' }}><span>{cat}</span><span>{formatBRL(val)}</span></div>)}
+              </div>
+            ))}
+          </div>
+        )}
         <div style={{ overflowX: 'auto', marginTop: 12 }}>
           <table className="table-v2">
             <thead><tr><th>Vencimento</th><th>Conta</th><th>Tipo</th><th style={{ textAlign: 'right' }}>Valor</th></tr></thead>

@@ -44,6 +44,7 @@ export async function gerarContasRecorrentes(db: SupabaseClient, empresaId?: str
         fornecedor_documento: c.fornecedor_documento,
         categoria: c.categoria,
         centro_custo_id: c.centro_custo_id,
+        veiculo_id: c.veiculo_id ?? null,
         valor: c.valor,
         data_emissao: hoje,
         data_vencimento: proxima,

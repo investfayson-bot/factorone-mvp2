@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { maskBRLInput, parseBRLInput } from '@/lib/currency-brl'
 import { supabase } from '@/lib/supabase'
 import Modal from '@/components/ui/Modal'
@@ -45,6 +45,14 @@ export default function NovaContaPagarModal({ open, onClose, onSaved }: Props) {
   const [recorrente, setRecorrente] = useState(false)
   const [recorrenciaTipo, setRecorrenciaTipo] = useState('mensal')
   const [obs, setObs] = useState('')
+  const [veiculoId, setVeiculoId] = useState('')
+  const [veiculos, setVeiculos] = useState<{ id: string; nome: string; placa: string | null }[]>([])
+
+  useEffect(() => {
+    if (!open) return
+    void supabase.from('ativos').select('id,nome,placa').in('tipo_ativo', ['veiculo_leve', 'veiculo_pesado']).order('nome')
+      .then(({ data }) => setVeiculos(data ?? []))
+  }, [open])
 
   async function salvar() {
     const { data: sess } = await supabase.auth.getSession()
@@ -57,6 +65,7 @@ export default function NovaContaPagarModal({ open, onClose, onSaved }: Props) {
         fornecedor_documento: documento,
         descricao,
         categoria,
+        veiculo_id: veiculoId || undefined,
         valor: parseBRLInput(valorMask),
         data_emissao: emissao,
         data_vencimento: vencimento,
@@ -94,6 +103,15 @@ export default function NovaContaPagarModal({ open, onClose, onSaved }: Props) {
           <input className="form-input" placeholder="CNPJ/CPF fornecedor" value={documento} onChange={(e) => setDocumento(e.target.value)} />
           <input className="form-input" placeholder="Descrição*" value={descricao} onChange={(e) => setDescricao(e.target.value)} style={{ gridColumn: 'span 2' }} />
         </div>
+        {veiculos.length > 0 && (
+          <div style={{ marginBottom: 10 }}>
+            <label className="form-label">Caminhão (opcional)</label>
+            <select className="form-input" value={veiculoId} onChange={(e) => setVeiculoId(e.target.value)}>
+              <option value="">Sem caminhão</option>
+              {veiculos.map((v) => <option key={v.id} value={v.id}>{v.nome}{v.placa ? ` · ${v.placa}` : ''}</option>)}
+            </select>
+          </div>
+        )}
         <div style={{ marginBottom: 10 }}>
           <label className="form-label">Categoria</label>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(105px, 1fr))', gap: 7 }}>

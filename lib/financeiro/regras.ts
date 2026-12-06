@@ -200,3 +200,24 @@ export function resumirViagens(viagens: Viagem[]) {
     porTrecho,
   }
 }
+
+// ---------- Gasto por caminhão ----------
+
+type ContaVeiculo = { veiculo_id?: string | null; valor?: number | string | null; categoria?: string | null; status?: string | null }
+
+/** Soma o gasto de cada veículo e por categoria. Contas sem veículo e canceladas ficam de fora. */
+export function gastosPorVeiculo(contas: ContaVeiculo[], veiculos: { id: string; nome: string; placa?: string | null }[]) {
+  const nomes = new Map(veiculos.map((v) => [v.id, v]))
+  const mapa = new Map<string, { veiculo_id: string; nome: string; placa: string | null; total: number; porCategoria: Record<string, number> }>()
+  for (const c of contas) {
+    if (!c.veiculo_id || c.status === 'cancelada') continue
+    const v = nomes.get(c.veiculo_id)
+    const item = mapa.get(c.veiculo_id) ?? { veiculo_id: c.veiculo_id, nome: v?.nome ?? 'Veículo removido', placa: v?.placa ?? null, total: 0, porCategoria: {} }
+    const valor = Number(c.valor || 0)
+    const cat = c.categoria || 'Outros'
+    item.total = centavos(item.total + valor)
+    item.porCategoria[cat] = centavos((item.porCategoria[cat] || 0) + valor)
+    mapa.set(c.veiculo_id, item)
+  }
+  return Array.from(mapa.values()).sort((a, b) => b.total - a.total)
+}

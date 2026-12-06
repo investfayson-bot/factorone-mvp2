@@ -35,7 +35,14 @@ export async function POST(req: NextRequest) {
   const empresaId = (u?.empresa_id as string) || user.id
   const parcelas = Number(body.parcelas || 1)
   const valor = Number(body.valor || 0)
+  let veiculoId: string | null = null
+  if (body.veiculo_id) {
+    const { data: v } = await supabase.from('ativos').select('id').eq('id', body.veiculo_id).eq('empresa_id', empresaId).maybeSingle()
+    if (!v) return NextResponse.json({ error: 'Veículo não encontrado' }, { status: 400 })
+    veiculoId = v.id as string
+  }
   const base = {
+    veiculo_id: veiculoId,
     empresa_id: empresaId,
     descricao: body.descricao,
     fornecedor_nome: body.fornecedor_nome,
