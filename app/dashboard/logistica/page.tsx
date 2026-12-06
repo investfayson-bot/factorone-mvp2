@@ -3,6 +3,7 @@ import { useEffect, useState, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import { EmptyState } from '@/components/ui/Illustration'
 import EditorialBanner from '@/components/ui/EditorialBanner'
+import { resumirViagens } from '@/lib/financeiro/regras'
 
 type Rota = {
   id: string
@@ -15,6 +16,8 @@ type Rota = {
   carga: string | null
   peso_kg: number | null
   valor_frete: number | null
+  vazio?: boolean
+  cte_numero?: string | null
   cliente_id: string | null
   status: string
   data_saida: string | null
@@ -127,7 +130,7 @@ export default function LogisticaPage() {
   const [rotaForm, setRotaForm] = useState({
     codigo: '', origem: '', destino: '', distancia_km: '', tempo_estimado: '',
     motorista: '', carga: '', peso_kg: '', valor_frete: '', veiculo_id: '',
-    status: 'agendada', data_saida: '', data_chegada: '', notas: '',
+    status: 'agendada', data_saida: '', data_chegada: '', notas: '', vazio: false, cte_numero: '',
   })
 
   // pneu form
@@ -185,6 +188,7 @@ export default function LogisticaPage() {
   const entregues = rotas.filter(r => r.status === 'entregue').length
   const pneusAlerta = pneus.filter(p => p.km_rodado >= p.km_limite * 0.9).length
   const kmTotal = rotas.reduce((s, r) => s + (r.distancia_km ?? 0), 0)
+  const resumoViagens = resumirViagens(rotas)
 
   async function salvarRota() {
     if (!rotaForm.origem || !rotaForm.destino) return
@@ -198,7 +202,9 @@ export default function LogisticaPage() {
       motorista: rotaForm.motorista || null,
       carga: rotaForm.carga || null,
       peso_kg: rotaForm.peso_kg ? parseFloat(rotaForm.peso_kg) : null,
-      valor_frete: rotaForm.valor_frete ? parseFloat(rotaForm.valor_frete.replace(/\./g, '').replace(',', '.')) : null,
+      valor_frete: !rotaForm.vazio && rotaForm.valor_frete ? parseFloat(rotaForm.valor_frete.replace(/\./g, '').replace(',', '.')) : null,
+      vazio: rotaForm.vazio,
+      cte_numero: !rotaForm.vazio && rotaForm.cte_numero.trim() ? rotaForm.cte_numero.trim() : null,
       veiculo_id: rotaForm.veiculo_id || null,
       status: rotaForm.status,
       data_saida: rotaForm.data_saida || null,
@@ -212,7 +218,7 @@ export default function LogisticaPage() {
     }
     setShowRota(false)
     setRotaDetalhe(null)
-    setRotaForm({ codigo: '', origem: '', destino: '', distancia_km: '', tempo_estimado: '', motorista: '', carga: '', peso_kg: '', valor_frete: '', veiculo_id: '', status: 'agendada', data_saida: '', data_chegada: '', notas: '' })
+    setRotaForm({ codigo: '', origem: '', destino: '', distancia_km: '', tempo_estimado: '', motorista: '', carga: '', peso_kg: '', valor_frete: '', veiculo_id: '', status: 'agendada', data_saida: '', data_chegada: '', notas: '', vazio: false, cte_numero: '' })
     await carregar()
   }
 
@@ -277,6 +283,7 @@ export default function LogisticaPage() {
           peso_kg: data.peso_kg ?? f.peso_kg,
           valor_frete: data.valor_frete ?? f.valor_frete,
           motorista: data.motorista ?? f.motorista,
+          cte_numero: data.cte_numero ?? f.cte_numero,
         }))
       }
     } finally {
@@ -321,6 +328,8 @@ export default function LogisticaPage() {
       data_saida: r.data_saida?.slice(0, 16) ?? '',
       data_chegada: r.data_chegada?.slice(0, 16) ?? '',
       notas: r.notas ?? '',
+      vazio: Boolean(r.vazio),
+      cte_numero: r.cte_numero ?? '',
     })
     setShowRota(true)
   }
@@ -351,7 +360,7 @@ export default function LogisticaPage() {
           <button className="btn-action btn-ghost" onClick={() => setShowManut(true)}>
             <i className="fa-solid fa-wrench" /> Manutenção
           </button>
-          <button className="btn-action" onClick={() => { setRotaDetalhe(null); setOcrResult(null); setShowRota(true) }}>
+          <button className="btn-action" onClick={() => { setRotaDetalhe(null); setOcrResult(null); setRotaForm(f => ({ ...f, origem: f.origem || rotas[0]?.destino || '' })); setShowRota(true) }}>
             <i className="fa-solid fa-plus" /> Nova Rota
           </button>
         </div>
@@ -442,6 +451,25 @@ export default function LogisticaPage() {
         {/* ── DASHBOARD ── */}
         {!loading && tab === 'dashboard' && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+            {/* Viagens carregadas x vazias */}
+            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 20, gridColumn: '1 / -1' }}>
+              <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 12 }}>Viagens: carregadas x vazias</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
+                <div><div style={{ fontSize: 13, color: '#7B8C88' }}>Carregadas</div><b>{resumoViagens.carregadas}</b></div>
+                <div><div style={{ fontSize: 13, color: '#7B8C88' }}>Vazias</div><b>{resumoViagens.vazias}</b></div>
+                <div><div style={{ fontSize: 13, color: '#7B8C88' }}>% vazias</div><b>{fmtNum(resumoViagens.percentualVazias, 1)}%</b></div>
+                <div><div style={{ fontSize: 13, color: '#7B8C88' }}>Total de CT-e</div><b>{fmt(resumoViagens.totalCte)}</b></div>
+              </div>
+              {resumoViagens.porTrecho.length > 0 && (
+                <div style={{ overflowX: 'auto', marginTop: 12 }}>
+                  <table className="table-v2">
+                    <thead><tr><th>Trecho</th><th>Viagens</th><th style={{ textAlign: 'right' }}>Frete</th></tr></thead>
+                    <tbody>{resumoViagens.porTrecho.map(t => <tr key={t.trecho}><td>{t.trecho}</td><td>{t.viagens}</td><td style={{ textAlign: 'right' }}>{fmt(t.frete)}</td></tr>)}</tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
             {/* Rotas por status */}
             <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 20 }}>
               <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 16 }}>Status das Rotas</div>
@@ -546,7 +574,8 @@ export default function LogisticaPage() {
                     <tr key={r.id}>
                       <td style={{ fontFamily: 'var(--font-mono)', fontSize: 14 }}>{r.codigo ?? '—'}</td>
                       <td>
-                        <div style={{ fontWeight: 600 }}>{r.origem} → {r.destino}</div>
+                        <div style={{ fontWeight: 600 }}>{r.origem} → {r.destino} {r.vazio && <span style={{ fontSize: 12, padding: '2px 7px', borderRadius: 10, background: '#F3ECDA', color: '#B08A3E' }}>Vazio</span>}</div>
+                        {r.cte_numero && <div style={{ fontSize: 13, color: '#7B8C88' }}>CT-e {r.cte_numero}</div>}
                         {r.distancia_km && <div style={{ fontSize: 13, color: '#7B8C88' }}>{fmtNum(r.distancia_km, 0)} km</div>}
                       </td>
                       <td>{r.motorista ?? '—'}</td>
@@ -823,9 +852,17 @@ export default function LogisticaPage() {
                 <label style={{ fontSize: 14, fontWeight: 600, display: 'block', marginBottom: 4 }}>Peso (kg)</label>
                 <input className="form-input" type="number" value={rotaForm.peso_kg} onChange={e => setRotaForm(f => ({ ...f, peso_kg: e.target.value }))} placeholder="0" />
               </div>
+              <label style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 600 }}>
+                <input type="checkbox" checked={rotaForm.vazio} onChange={e => setRotaForm(f => ({ ...f, vazio: e.target.checked, cte_numero: e.target.checked ? '' : f.cte_numero, valor_frete: e.target.checked ? '' : f.valor_frete }))} />
+                Viagem vazia (sem CT-e)
+              </label>
               <div>
-                <label style={{ fontSize: 14, fontWeight: 600, display: 'block', marginBottom: 4 }}>Valor do Frete (R$)</label>
-                <input className="form-input" value={rotaForm.valor_frete} onChange={e => setRotaForm(f => ({ ...f, valor_frete: e.target.value }))} placeholder="0,00" />
+                <label style={{ fontSize: 14, fontWeight: 600, display: 'block', marginBottom: 4 }}>Número do CT-e</label>
+                <input className="form-input" disabled={rotaForm.vazio} value={rotaForm.cte_numero} onChange={e => setRotaForm(f => ({ ...f, cte_numero: e.target.value }))} placeholder={rotaForm.vazio ? 'Viagem vazia' : 'Número'} />
+              </div>
+              <div>
+                <label style={{ fontSize: 14, fontWeight: 600, display: 'block', marginBottom: 4 }}>Valor do CT-e / frete (R$)</label>
+                <input className="form-input" inputMode="decimal" disabled={rotaForm.vazio} value={rotaForm.valor_frete} onChange={e => setRotaForm(f => ({ ...f, valor_frete: e.target.value }))} placeholder={rotaForm.vazio ? 'Viagem vazia' : '0,00'} />
               </div>
               <div>
                 <label style={{ fontSize: 14, fontWeight: 600, display: 'block', marginBottom: 4 }}>Data de Saída</label>

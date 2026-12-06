@@ -172,3 +172,31 @@ export function resumirGastos(contas: Conta[]) {
   }
   return { porTipo, porGrupo }
 }
+
+// ---------- Logística ----------
+
+type Viagem = { origem?: string | null; destino?: string | null; vazio?: boolean | null; valor_frete?: number | string | null; status?: string | null }
+
+/** Viagens carregadas x vazias, total de CT-e e frete por trecho. Canceladas ficam de fora. */
+export function resumirViagens(viagens: Viagem[]) {
+  const validas = viagens.filter((v) => v.status !== 'cancelada')
+  const vazias = validas.filter((v) => v.vazio).length
+  const carregadas = validas.length - vazias
+  const trechos = new Map<string, { trecho: string; viagens: number; frete: number }>()
+  for (const v of validas) {
+    if (v.vazio) continue
+    const trecho = `${String(v.origem || '').trim()} → ${String(v.destino || '').trim()}`
+    const t = trechos.get(trecho) ?? { trecho, viagens: 0, frete: 0 }
+    t.viagens += 1
+    t.frete = centavos(t.frete + Number(v.valor_frete || 0))
+    trechos.set(trecho, t)
+  }
+  const porTrecho = Array.from(trechos.values()).sort((a, b) => b.frete - a.frete)
+  return {
+    carregadas,
+    vazias,
+    percentualVazias: validas.length ? Math.round((vazias / validas.length) * 1000) / 10 : 0,
+    totalCte: centavos(porTrecho.reduce((s, t) => s + t.frete, 0)),
+    porTrecho,
+  }
+}

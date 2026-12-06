@@ -30,8 +30,9 @@ export async function POST(req: NextRequest) {
         },
         {
           type: 'text',
-          text: `Você é um sistema OCR de romaneio de carga. Extraia as informações deste documento e retorne SOMENTE um JSON válido com os campos abaixo (null se não encontrado):
+          text: `Você é um sistema OCR de documentos de transporte (romaneio ou CT-e). Extraia as informações deste documento e retorne SOMENTE um JSON válido com os campos abaixo (null se não encontrado):
 {
+  "cte_numero": "número do CT-e, se o documento for um CT-e",
   "origem": "cidade/estado de origem",
   "destino": "cidade/estado de destino",
   "motorista": "nome do motorista",

@@ -1,7 +1,7 @@
 // Testes das regras financeiras: node --test scripts/test-regras.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { somarMeses, separarImpostos, ehReceitaOperacional, transacoesForaDasContas, valorEmAberto, gerarParcelas, proximaRecorrencia, tipoGasto, grupoGasto, saldoEmCaixa, preverCaixa, resumirGastos } from '../lib/financeiro/regras.ts'
+import { somarMeses, separarImpostos, ehReceitaOperacional, transacoesForaDasContas, valorEmAberto, gerarParcelas, proximaRecorrencia, tipoGasto, grupoGasto, saldoEmCaixa, preverCaixa, resumirGastos, resumirViagens } from '../lib/financeiro/regras.ts'
 
 test('parcelas não pulam fevereiro e voltam ao dia original', () => {
   assert.deepEqual([0, 1, 2].map((i) => somarMeses('2027-01-30', i)), ['2027-01-30', '2027-02-28', '2027-03-30'])
@@ -101,4 +101,19 @@ test('relatório separa fixo, parcelado e variável', () => {
   ])
   assert.deepEqual(r.porTipo, { fixo: 100, parcelado: 200, variavel: 50 })
   assert.equal(r.porGrupo.Motorista['Ajuda de custo'], 50)
+})
+
+test('viagens: vazias, carregadas e frete por trecho', () => {
+  const r = resumirViagens([
+    { origem: 'Contagem', destino: 'Rio Branco', valor_frete: 3000 },
+    { origem: 'Rio Branco', destino: 'Contagem', vazio: true },
+    { origem: 'Contagem', destino: 'Rio Branco', valor_frete: 2500.5 },
+    { origem: 'Contagem', destino: 'Rio Branco', valor_frete: 999, status: 'cancelada' },
+  ])
+  assert.equal(r.carregadas, 2)
+  assert.equal(r.vazias, 1)
+  assert.equal(r.percentualVazias, 33.3)
+  assert.equal(r.totalCte, 5500.5)
+  assert.deepEqual(r.porTrecho, [{ trecho: 'Contagem → Rio Branco', viagens: 2, frete: 5500.5 }])
+  assert.equal(resumirViagens([]).percentualVazias, 0)
 })
